@@ -1,0 +1,101 @@
+<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; base-uri 'none'; form-action 'none'">
+<title>Winter album</title>
+<style id="lockcss">
+*{box-sizing:border-box}body{margin:0;display:grid;place-items:center;min-height:100svh;background:#f6f3ea;color:#f9f1dc;font:16px -apple-system,Arial,sans-serif}
+form{width:min(92%,395px);padding:56px 44px 38px;background:linear-gradient(90deg,#13362c,#2c5346 3%,#13382e 4.5%,#1e473a 7%,#183b30);box-shadow:0 14px 28px #112f2326;border-radius:4px 12px 12px 4px;outline:3px double #dfc49088;outline-offset:-14px;text-align:center}
+h1{font:normal 38px/1.1 Georgia,serif;margin:25px 0 34px;letter-spacing:-.03em}
+input,button{font:inherit;color:inherit;border:none;border-radius:8px;padding:14px;width:100%}
+input{background:#f9f5ec;color:#132f26;text-align:center;letter-spacing:.35em;font-size:21px}
+label{display:block;font-size:14px;margin-bottom:10px}
+button{cursor:pointer;background:#ecd5a3;color:#173b31;margin-top:14px;font-weight:bold}button:disabled{opacity:.65}
+button:focus-visible,input:focus-visible{outline:3px solid #d5aa5e;outline-offset:3px}
+#status{font-size:14px;min-height:17px;margin:15px 0 0}
+#languages{display:flex;justify-content:center;gap:14px}
+#languages button{font-size:14px;width:auto;padding:6px;background:transparent;color:#fffdf1;font-weight:400}
+#languages button[aria-pressed=true]{border-radius:0;border-bottom:1px solid #ebd9a8;color:#ebd9a8}
+</style>
+<form>
+<svg viewBox="0 0 100 76" width="100" fill="none" stroke="#e1c58b" stroke-width="1.6" aria-hidden="true"><path d="M50 33Q34 22 9 28V66Q33 61 50 71Q67 61 91 66V28Q66 22 50 33V71M16 23Q34 19 50 29Q66 19 84 23M17 39Q30 36 42 42M17 47Q30 44 42 50M17 55Q30 52 42 58M58 42Q70 36 83 39V55Q70 52 58 58Z"/><path fill="#e1c58b" d="M50 2L52 10L60 12L52 14L50 22L48 14L40 12L48 10Z"/></svg>
+<h1>Winter album</h1>
+<div id="fields"><label for="code">Password</label><input id="code" type="password" inputmode="numeric" autocomplete="current-password" required><button id="unlock">Open album</button></div>
+<div id="status" role="status"></div>
+<div id="languages"><button type="button" lang="en" aria-pressed="true">English</button><button type="button" lang="es" aria-pressed="false">Español</button></div>
+</form>
+<script>
+(()=>{
+const q=s=>document.querySelector(s),secret=location.hash.slice(1),valid=/^[A-Za-z0-9_-]{43}$/.test(secret)
+let spanish=false
+const tr=(en,es)=>spanish?es:en
+function language(es){
+ spanish=es
+ document.documentElement.lang=es?'es':'en'
+ document.title=q('h1').textContent=tr('Winter album','Álbum de invierno')
+ q('label').textContent=tr('Password','Contraseña')
+ q('#unlock').textContent=tr('Open album','Abrir álbum')
+ q('#fields').hidden=!valid
+ q('#status').textContent=valid?'':tr('Open the full invitation link.','Abre el enlace completo de la invitación.')
+ document.querySelectorAll('#languages button').forEach(b=>b.setAttribute('aria-pressed',String(b.lang===document.documentElement.lang)))
+}
+language(false)
+q('#languages').onclick=e=>{if(e.target.lang)language(e.target.lang==='es')}
+window.addEventListener('hashchange',()=>location.reload())
+const u=new TextEncoder(),subtle=crypto.subtle
+async function receive(file){
+ const res=await fetch(file,{cache:'no-store',credentials:'omit'})
+ if(!res.ok)throw Error('offline')
+ return new Uint8Array(await res.arrayBuffer())
+}
+async function decrypt(key,packet,name){
+ return subtle.decrypt({name:'AES-GCM',iv:packet.slice(0,12),additionalData:u.encode(name)},key,packet.slice(12))
+}
+function mediaReader(key,folder){
+ const cache=new Map(),pending=new Map()
+ const load=async id=>{
+  if(cache.has(id))return cache.get(id)
+  if(pending.has(id))return pending.get(id)
+  const task=(async()=>{
+   const buf=await decrypt(key,await receive(folder+id),id)
+   const url=URL.createObjectURL(new Blob([buf],{type:id.startsWith('v')?'video/mp4':'image/jpeg'}))
+   cache.set(id,url)
+   if(cache.size>14){
+    const oldest=cache.keys().next().value
+    URL.revokeObjectURL(cache.get(oldest));cache.delete(oldest)
+   }
+   return url
+  })()
+  pending.set(id,task)
+  try{return await task}finally{pending.delete(id)}
+ }
+ load.peek=id=>cache.get(id)
+ return load
+}
+q('form').onsubmit=async e=>{
+ e.preventDefault()
+ if(!valid)return
+ const button=q('#unlock'),status=q('#status'),code=q('#code')
+ button.disabled=true;status.textContent=tr('Opening…','Abriendo…')
+ try{
+  const wrapped=await receive('book.bin')
+  const base=await subtle.importKey('raw',u.encode(secret+'.'+code.value),'PBKDF2',false,['deriveKey'])
+  code.value=''
+  const session=await subtle.deriveKey({name:'PBKDF2',salt:wrapped.slice(0,16),iterations:600000,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['decrypt'])
+  const payload=await decrypt(session,wrapped.slice(16),'book')
+  const key=await subtle.importKey('raw',payload.slice(0,32),'AES-GCM',false,['decrypt'])
+  window.albumMedia=mediaReader(key,'media/')
+  const book=new DOMParser().parseFromString(new TextDecoder().decode(payload.slice(32)),'text/html')
+  const script=document.createElement('script')
+  script.textContent=book.querySelector('script').textContent+(spanish?'\nlanguage(1)':'')
+  q('#lockcss').replaceWith(book.querySelector('style'))
+  document.body.replaceChildren(...book.body.querySelectorAll('header,main,footer,dialog,#zoom'))
+  document.body.append(script)
+ }catch(err){
+  status.textContent=err.name==='OperationError'?tr('Check the password and link.','Revisa la contraseña y el enlace.'):tr('Couldn’t load. Try again.','No se pudo abrir. Intenta de nuevo.')
+  button.disabled=false;code.focus()
+ }
+}
+})()
+</script></html>
