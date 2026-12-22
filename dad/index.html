@@ -86,7 +86,7 @@ q('form').onsubmit=async e=>{
   const payload=await decrypt(session,wrapped.slice(16),'book')
   const key=await subtle.importKey('raw',payload.slice(0,32),'AES-GCM',false,['decrypt'])
   window.albumMedia=mediaReader(key,'media/')
-  window.branchStart=/^[1-9][0-9]{0,2}$/.test(branch)?Number(branch):0
+  window.branchStart=branch==='pair'?'pair':/^[1-9][0-9]{0,2}$/.test(branch)?Number(branch):0
   const nk=await subtle.importKey('raw',await subtle.digest('SHA-256',u.encode('river-name-v1.'+secret)),'AES-GCM',false,['encrypt','decrypt'])
   const readAlias=async bytes=>new TextDecoder().decode(await decrypt(nk,bytes,'profile'))
   let own=''
@@ -100,11 +100,11 @@ q('form').onsubmit=async e=>{
     try{window.albumName=await readAlias(await receive('profile.bin'))}catch{}
   }
   window.shareBranch=id=>location.href.split('#')[0]+'#'+secret+'.'+id+(own?'.'+own:'')
-  window.renameInvitation=async value=>{
+  window.renameInvitation=async (value,entry)=>{
     const iv=crypto.getRandomValues(new Uint8Array(12))
     const bytes=await subtle.encrypt({name:'AES-GCM',iv,additionalData:u.encode('profile')},nk,u.encode(value))
     own=btoa(String.fromCharCode(...iv,...new Uint8Array(bytes))).replaceAll('+','-').replaceAll('/','_').replaceAll('=','')
-    history.replaceState(null,'',window.shareBranch(1))
+    history.replaceState(null,'',window.shareBranch(entry))
   }
   const book=new DOMParser().parseFromString(new TextDecoder().decode(payload.slice(32)),'text/html')
   const script=document.createElement('script')
