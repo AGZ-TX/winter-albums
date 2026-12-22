@@ -85,6 +85,7 @@ q('form').onsubmit=async e=>{
   const session=await subtle.deriveKey({name:'PBKDF2',salt:wrapped.slice(0,16),iterations:600000,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['decrypt'])
   const payload=await decrypt(session,wrapped.slice(16),'book')
   const key=await subtle.importKey('raw',payload.slice(0,32),'AES-GCM',false,['decrypt'])
+  window.albumSpeech=async id=>decrypt(key,await receive('media/'+id),id)
   window.albumMedia=mediaReader(key,'media/')
   window.branchStart=branch==='pair'?'pair':/^[1-9][0-9]{0,2}$/.test(branch)?Number(branch):0
   const nk=await subtle.importKey('raw',await subtle.digest('SHA-256',u.encode('river-name-v1.'+secret)),'AES-GCM',false,['encrypt','decrypt'])
